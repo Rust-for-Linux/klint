@@ -89,7 +89,7 @@ pub fn recover_fn_call_span<'tcx>(
     let mut sites = Vec::new();
 
     for block in mir.basic_blocks.iter() {
-        let terminator = block.terminator();
+        let terminator = &block.terminator;
 
         // Skip over inlined body. We'll check them from scopes directly.
         if mir.source_scopes[terminator.source_info.scope]

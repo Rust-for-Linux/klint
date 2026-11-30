@@ -243,16 +243,12 @@ impl<C: CallbacksExt> CodegenBackend for BackendWrapper<C> {
         cg
     }
 
-    fn init(&mut self, sess: &EarlySession) -> CodegenBackendInit {
+    fn init(&mut self, sess: &EarlySession) -> (CodegenBackendInit, TargetConfig) {
         self.backend.init(sess)
     }
 
     fn print(&self, req: &PrintRequest, out: &mut String, sess: &Session) {
         self.backend.print(req, out, sess)
-    }
-
-    fn target_config(&self, sess: &EarlySession) -> TargetConfig {
-        self.backend.target_config(sess)
     }
 
     fn print_passes(&self) {

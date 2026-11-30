@@ -61,7 +61,7 @@ impl<'tcx> AnalysisCtxt<'tcx> {
         // First step, see if there are any path that leads to a `return` statement have `Top` directly.
         let mut return_bb = None;
         for (b, data) in rustc_middle::mir::traversal::reachable(body) {
-            match data.terminator().kind {
+            match data.terminator.kind {
                 TerminatorKind::Return => (),
                 _ => continue,
             }
@@ -114,7 +114,7 @@ impl<'tcx> AnalysisCtxt<'tcx> {
             .map(|x| x.source_info.span)
             .unwrap_or_else(|| {
                 body.basic_blocks[first_problematic_block]
-                    .terminator()
+                    .terminator
                     .source_info
                     .span
             });
@@ -146,7 +146,7 @@ impl<'tcx> AnalysisCtxt<'tcx> {
                 let b = pred[0];
 
                 // Don't continue backtracking if the predecessor block has multiple successors.
-                let terminator = body.basic_blocks[b].terminator();
+                let terminator = &body.basic_blocks[b].terminator;
                 let successor_count = terminator.successors().count();
                 let has_unwind = terminator
                     .unwind()
@@ -164,7 +164,7 @@ impl<'tcx> AnalysisCtxt<'tcx> {
                 start_adjustment = results.get().unwrap();
             }
 
-            let terminator = body.basic_blocks[prev_block].terminator();
+            let terminator = &body.basic_blocks[prev_block].terminator;
             let span = match terminator.kind {
                 TerminatorKind::Goto { .. } => {
                     // Goto terminator of `if .. { .. } else { .. }` has span on the entire expression,
@@ -226,7 +226,7 @@ impl<'tcx> AnalysisCtxt<'tcx> {
 
         let mut adjustment = MaybeError::Ok(FlatSet::Bottom);
         for (b, data) in rustc_middle::mir::traversal::reachable(body) {
-            match data.terminator().kind {
+            match data.terminator.kind {
                 TerminatorKind::Return => {
                     analysis_result.seek_to_block_start(b);
                     adjustment.join(analysis_result.get());

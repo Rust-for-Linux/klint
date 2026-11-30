@@ -112,7 +112,7 @@ impl<'tcx> AnalysisCtxt<'tcx> {
             }
 
             let expectation =
-                self.terminator_expectation(typing_env, instance, body, data.terminator())?;
+                self.terminator_expectation(typing_env, instance, body, &data.terminator)?;
 
             // Special case for no expectation at all. No need to check adjustment here.
             if expectation == ExpectationRange::top() {
@@ -129,10 +129,9 @@ impl<'tcx> AnalysisCtxt<'tcx> {
 
             // This call violates the expectation rules. Go check further.
 
-            match &data.terminator().kind {
+            match &data.terminator.kind {
                 TerminatorKind::Call { func, .. } => {
-                    let mut span =
-                        span.unwrap_or_else(|| data.terminator().source_info.span.into());
+                    let mut span = span.unwrap_or_else(|| data.terminator.source_info.span.into());
                     let callee_ty = func.ty(body, self.tcx);
                     let callee_ty = instance.instantiate_mir_and_normalize_erasing_regions(
                         self.tcx,
@@ -217,8 +216,7 @@ impl<'tcx> AnalysisCtxt<'tcx> {
                 }
                 TerminatorKind::Drop { place, .. } => {
                     let span = span.unwrap_or_else(|| {
-                        let mut multispan =
-                            MultiSpan::from_span(data.terminator().source_info.span);
+                        let mut multispan = MultiSpan::from_span(data.terminator.source_info.span);
                         multispan.push_span_label(
                             body.local_decls[place.local].source_info.span,
                             "value being dropped is here",
@@ -235,7 +233,7 @@ impl<'tcx> AnalysisCtxt<'tcx> {
                     self.call_stack.borrow_mut().push(UseSite {
                         instance: typing_env.as_query_input(instance),
                         kind: UseSiteKind::Drop {
-                            drop_span: data.terminator().source_info.span,
+                            drop_span: data.terminator.source_info.span,
                             place_span: body.local_decls[place.local].source_info.span,
                         },
                     });
@@ -517,7 +515,7 @@ impl<'tcx> AnalysisCtxt<'tcx> {
             }
 
             let expectation =
-                self.terminator_expectation(typing_env, instance, body, data.terminator())?;
+                self.terminator_expectation(typing_env, instance, body, &data.terminator)?;
 
             // Special case for no expectation at all. No need to check adjustment here.
             if expectation == ExpectationRange::top() {
@@ -538,11 +536,11 @@ impl<'tcx> AnalysisCtxt<'tcx> {
             if expected.is_empty() {
                 // This function will cause the entry state to be in an unsatisfiable condition.
                 // Generate an error.
-                let (kind, drop_place) = match data.terminator().kind {
+                let (kind, drop_place) = match data.terminator.kind {
                     TerminatorKind::Drop { place, .. } => ("drop", Some(place)),
                     _ => ("call", None),
                 };
-                let span = data.terminator().source_info.span;
+                let span = data.terminator.source_info.span;
                 let mut diag = self.tcx.dcx().struct_span_err(
                     span,
                     format!(
