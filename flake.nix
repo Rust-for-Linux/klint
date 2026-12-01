@@ -34,12 +34,12 @@
       in
       {
         devShells.rustup = pkgs.mkShell {
-          buildInputs = with pkgs; [ sqlite ];
+          buildInputs = with pkgs; [ sqlite rust-jemalloc-sys ];
           nativeBuildInputs = with pkgs; [ rustup ];
         };
 
         devShells.default = pkgs.mkShell {
-          buildInputs = with pkgs; [ sqlite ];
+          buildInputs = with pkgs; [ sqlite rust-jemalloc-sys ];
           nativeBuildInputs = [
             (pkgs.rust-bin.fromRustupToolchain (
               toolchain // { components = toolchain.components ++ [ "rust-analyzer" ]; }
@@ -73,7 +73,7 @@
                 };
               };
 
-              buildInputs = with pkgs; [ sqlite ];
+              buildInputs = with pkgs; [ sqlite rust-jemalloc-sys ];
               doCheck = false;
 
               # If kernel rustdoc tests are enabled, user would need a matching version of rustdoc.
