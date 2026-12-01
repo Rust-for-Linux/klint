@@ -10,7 +10,7 @@ license = "MIT OR Apache-2.0"
 default-run = "klint"
 
 [dependencies]
-rusqlite = "0.38"
+rusqlite = "0.43"
 object = "0.41"
 gimli = "0.34"
 iced-x86 = { version = "1.21.0", default-features = false, features = ["std", "decoder", "gas"] }
