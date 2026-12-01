@@ -267,6 +267,7 @@ name = "klint"
 version = "0.1.0"
 dependencies = [
  "compiletest_rs",
+ "getopts",
  "gimli",
  "iced-x86",
  "object",

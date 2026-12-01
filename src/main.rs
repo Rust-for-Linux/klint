@@ -22,6 +22,7 @@ extern crate rustc_span;
 #[macro_use]
 extern crate tracing;
 
+extern crate getopts;
 extern crate itertools;
 extern crate rustc_abi;
 extern crate rustc_ast;
@@ -48,6 +49,7 @@ extern crate rustc_session;
 extern crate rustc_structures;
 extern crate rustc_target;
 extern crate rustc_trait_selection;
+extern crate shlex;
 extern crate thiserror;
 
 // Override the C allocator in the same way that the `rustc` binary would do.
@@ -77,6 +79,7 @@ mod infallible_allocation;
 mod lattice;
 mod mir;
 mod monomorphize_collector;
+mod options;
 mod preempt_count;
 mod serde;
 mod symbol;
@@ -195,6 +198,8 @@ fn main() {
     let early_dcx = EarlyDiagCtxt::new(ErrorOutputType::default());
     rustc_driver::init_logger(&early_dcx, rustc_log::LoggerConfig::from_env("KLINT_LOG"));
     let args: Vec<_> = std::env::args().collect();
+
+    options::parse(&early_dcx);
 
     driver::run_compiler(&args, MyCallbacks);
 }

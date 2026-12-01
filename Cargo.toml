@@ -13,6 +13,7 @@ default-run = "klint"
 rusqlite = "0.43"
 object = "0.41"
 gimli = "0.34"
+getopts = "0.2"
 iced-x86 = { version = "1.21.0", default-features = false, features = ["std", "decoder", "gas"] }
 
 # rustc_private ships a copy of it, but we cannot use it because the C code it packs contain LLVM
