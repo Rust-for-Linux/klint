@@ -11,7 +11,7 @@ default-run = "klint"
 
 [dependencies]
 rusqlite = "0.38"
-object = "0.38.0"
+object = "0.41"
 gimli = "0.34"
 iced-x86 = { version = "1.21.0", default-features = false, features = ["std", "decoder", "gas"] }
 

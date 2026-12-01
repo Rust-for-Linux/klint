@@ -53,7 +53,7 @@ impl SectionLayout {
         fn section_alloc(section: &Section<'_, '_>) -> bool {
             match section.flags() {
                 object::SectionFlags::None => false,
-                object::SectionFlags::Elf { sh_flags } => sh_flags & SHF_ALLOC as u64 != 0,
+                object::SectionFlags::Elf { sh_flags, .. } => sh_flags.contains(SHF_ALLOC),
                 _ => bug!(),
             }
         }
