@@ -191,7 +191,6 @@ impl<C: CallbacksExt> CodegenBackend for BackendWrapper<C> {
             ongoing_codegen,
             tcx.sess,
             temp_incr_session.as_mut(),
-            outputs,
             &crate_info,
         );
 
@@ -222,7 +221,6 @@ impl<C: CallbacksExt> CodegenBackend for BackendWrapper<C> {
         ongoing_codegen: Box<dyn Any>,
         _sess: &Session,
         incr_comp_session: Option<&mut IncrCompSession>,
-        _outputs: &OutputFilenames,
         _crate_info: &CrateInfo,
     ) -> CompiledModules {
         let (cg, incr): (CompiledModules, Option<(MaybeTempDir, WorkProductMap)>) =
