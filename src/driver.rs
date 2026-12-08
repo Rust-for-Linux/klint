@@ -11,6 +11,7 @@ use rustc_data_structures::sync::{DynSend, DynSync};
 use rustc_data_structures::temp_dir::MaybeTempDir;
 use rustc_driver::{Callbacks, Compilation};
 use rustc_fs_util::TempDirBuilder;
+use rustc_hir::def_id::LOCAL_CRATE;
 use rustc_interface::Config;
 use rustc_interface::interface::Compiler;
 use rustc_metadata::EncodedMetadata;
@@ -150,59 +151,89 @@ impl<C: CallbacksExt> CodegenBackend for BackendWrapper<C> {
             }
         }
 
-        let crate_info = CrateInfo::new(tcx, self.backend.target_cpu(tcx.sess));
+        let (maybe_pending_lto, incr) = if ongoing_codegen.is::<CompiledModules>() {
+            (ongoing_codegen, None)
+        } else {
+            // `tcx.incr_comp_session` only provides a shared reference, while `join_codegen`
+            // requires `&mut IncrCompSession` to record produced work products. Create a temporary
+            // session in a subdirectory of `new_session_directory` and move its outputs over in
+            // `join_codegen` where `&mut IncrCompSession` is available.
+            let mut temp_dir_guard = None;
+            let mut temp_incr_session = tcx.incr_comp_session.map(|incr_comp_session| {
+                let tmp_dir = MaybeTempDir::new(
+                    TempDirBuilder::new()
+                        .prefix(".klint-tmp")
+                        .tempdir_in(&*incr_comp_session.new_session_directory)
+                        .unwrap(),
+                    false,
+                );
+                let tmp_path = tmp_dir.as_ref().to_path_buf();
 
-        // `tcx.incr_comp_session` only provides a shared reference, while `join_codegen` requires
-        // `&mut IncrCompSession` to record produced work products. Create a temporary session in a
-        // subdirectory of `new_session_directory` and move its outputs over in `join_codegen` where
-        // `&mut IncrCompSession` is available.
-        let mut temp_dir_guard = None;
-        let mut temp_incr_session = tcx.incr_comp_session.map(|incr_comp_session| {
-            let tmp_dir = MaybeTempDir::new(
-                TempDirBuilder::new()
-                    .prefix(".klint-tmp")
-                    .tempdir_in(&*incr_comp_session.new_session_directory)
-                    .unwrap(),
-                false,
-            );
-            let tmp_path = tmp_dir.as_ref().to_path_buf();
+                let old_dir = incr_comp_session
+                    .old_session_directory
+                    .as_ref()
+                    .map(|old_dir| {
+                        LockedDir::try_lock(
+                            old_dir.to_path_buf(),
+                            &tmp_path.join(".old.lock"),
+                            true,
+                            false,
+                        )
+                        .unwrap()
+                    });
+                let new_dir =
+                    LockedDir::try_lock(tmp_path.clone(), &tmp_path.join(".new.lock"), true, true)
+                        .unwrap();
 
-            let old_dir = incr_comp_session
-                .old_session_directory
-                .as_ref()
-                .map(|old_dir| {
-                    LockedDir::try_lock(
-                        old_dir.to_path_buf(),
-                        &tmp_path.join(".old.lock"),
-                        true,
-                        false,
+                temp_dir_guard = Some(tmp_dir);
+                IncrCompSession::new(old_dir, new_dir)
+            });
+
+            let maybe_pending_lto =
+                self.backend
+                    .join_codegen(ongoing_codegen, tcx.sess, temp_incr_session.as_mut());
+
+            let incr = temp_incr_session.map(|mut session| {
+                let work_products = std::mem::take(&mut session.new_work_products);
+                drop(session);
+                let tmp_dir = temp_dir_guard.take().unwrap();
+                // Clean up the lock files early, so they don't get moved in join_codegen.
+                let _ = std::fs::remove_file(tmp_dir.as_ref().join(".old.lock"));
+                let _ = std::fs::remove_file(tmp_dir.as_ref().join(".new.lock"));
+                (tmp_dir, work_products)
+            });
+
+            (maybe_pending_lto, incr)
+        };
+
+        // See `maybe_perform_lto` pass of `compiler/rustc_interface/src/queries.rs`.
+        let cg = match maybe_pending_lto.downcast::<CompiledModules>() {
+            Ok(compiled_modules) => *compiled_modules,
+            Err(pending_lto) => {
+                let crate_info = CrateInfo::new(tcx, self.backend.target_cpu(tcx.sess));
+                let mut lto_incr_comp_session = tcx.sess.opts.incremental.is_some().then(|| {
+                    rustc_incremental::prepare_session_directory(
+                        tcx.sess,
+                        crate_info.local_crate_name,
+                        tcx.stable_crate_id(LOCAL_CRATE),
+                        "lto",
                     )
-                    .unwrap()
                 });
-            let new_dir =
-                LockedDir::try_lock(tmp_path.clone(), &tmp_path.join(".new.lock"), true, true)
-                    .unwrap();
 
-            temp_dir_guard = Some(tmp_dir);
-            IncrCompSession::new(old_dir, new_dir)
-        });
+                let compiled_modules = self.backend.perform_lto(
+                    pending_lto,
+                    tcx.sess,
+                    lto_incr_comp_session.as_mut(),
+                    &crate_info,
+                );
 
-        let cg = self.backend.join_codegen(
-            ongoing_codegen,
-            tcx.sess,
-            temp_incr_session.as_mut(),
-            &crate_info,
-        );
+                if let Some(lto_incr_comp_session) = lto_incr_comp_session {
+                    rustc_incremental::finalize_session_directory(tcx.sess, lto_incr_comp_session);
+                }
 
-        let incr = temp_incr_session.map(|mut session| {
-            let work_products = std::mem::take(&mut session.new_work_products);
-            drop(session);
-            let tmp_dir = temp_dir_guard.take().unwrap();
-            // Clean up the lock files early, so they don't get moved in join_codegen.
-            let _ = std::fs::remove_file(tmp_dir.as_ref().join(".old.lock"));
-            let _ = std::fs::remove_file(tmp_dir.as_ref().join(".new.lock"));
-            (tmp_dir, work_products)
-        });
+                compiled_modules
+            }
+        };
 
         self.callback.lock().unwrap().after_codegen(cx::<C>(tcx));
 
@@ -213,7 +244,10 @@ impl<C: CallbacksExt> CodegenBackend for BackendWrapper<C> {
         // SAFETY: we just check the (type-erased) type matches.
         drop(unsafe { Box::from_raw(Box::into_raw(cx) as *mut C::ExtCtxt<'tcx>) });
 
-        Box::new((cg, incr))
+        match incr {
+            Some((tmp_dir, work_products)) => Box::new((cg, tmp_dir, work_products)),
+            None => Box::new(cg),
+        }
     }
 
     fn join_codegen(
@@ -221,24 +255,31 @@ impl<C: CallbacksExt> CodegenBackend for BackendWrapper<C> {
         ongoing_codegen: Box<dyn Any>,
         _sess: &Session,
         incr_comp_session: Option<&mut IncrCompSession>,
+    ) -> Box<dyn Any> {
+        let (cg, tmp_dir, work_products): (CompiledModules, MaybeTempDir, WorkProductMap) =
+            *ongoing_codegen.downcast().unwrap();
+        let incr_comp_session = incr_comp_session.unwrap();
+        for entry in std::fs::read_dir(&tmp_dir).unwrap() {
+            let entry = entry.unwrap();
+            let dest = incr_comp_session
+                .new_session_directory
+                .join(entry.file_name());
+            std::fs::rename(entry.path(), dest).unwrap();
+        }
+        assert!(incr_comp_session.new_work_products.is_empty());
+        incr_comp_session.new_work_products = work_products;
+        drop(tmp_dir);
+        Box::new(cg)
+    }
+
+    fn perform_lto(
+        &self,
+        _pending_lto: Box<dyn Any>,
+        _sess: &Session,
+        _incr_comp_session: Option<&mut IncrCompSession>,
         _crate_info: &CrateInfo,
     ) -> CompiledModules {
-        let (cg, incr): (CompiledModules, Option<(MaybeTempDir, WorkProductMap)>) =
-            *ongoing_codegen.downcast().unwrap();
-        if let (Some((tmp_dir, work_products)), Some(incr_comp_session)) = (incr, incr_comp_session)
-        {
-            for entry in std::fs::read_dir(&tmp_dir).unwrap() {
-                let entry = entry.unwrap();
-                let dest = incr_comp_session
-                    .new_session_directory
-                    .join(entry.file_name());
-                std::fs::rename(entry.path(), dest).unwrap();
-            }
-            assert!(incr_comp_session.new_work_products.is_empty());
-            incr_comp_session.new_work_products = work_products;
-            drop(tmp_dir);
-        }
-        cg
+        unreachable!("Linker::link should skip perform_lto for CompiledModules")
     }
 
     fn init(&mut self, sess: &EarlySession) -> (CodegenBackendInit, TargetConfig) {
