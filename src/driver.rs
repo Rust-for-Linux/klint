@@ -7,6 +7,7 @@ use rustc_codegen_ssa::traits::CodegenBackend;
 use rustc_codegen_ssa::{CompiledModules, CrateInfo, TargetConfig};
 use rustc_data_structures::flock::LockedDir;
 use rustc_data_structures::fx::FxHashMap;
+use rustc_data_structures::steal::Steal;
 use rustc_data_structures::sync::{DynSend, DynSync};
 use rustc_data_structures::temp_dir::MaybeTempDir;
 use rustc_driver::{Callbacks, Compilation};
@@ -17,6 +18,7 @@ use rustc_interface::interface::Compiler;
 use rustc_metadata::EncodedMetadata;
 use rustc_metadata::creader::MetadataLoaderDyn;
 use rustc_middle::dep_graph::{IncrCompSession, WorkProductMap};
+use rustc_middle::middle::resolve::{ResolverAstLowering, ResolverGlobalCtxt};
 use rustc_middle::ty::TyCtxt;
 use rustc_middle::util::Providers;
 use rustc_session::config::{OutputFilenames, PrintRequest};
@@ -38,6 +40,29 @@ static TCX_EXT_MAP: LazyLock<Mutex<FxHashMap<usize, Box<dyn Any + Send + Sync>>>
 
 struct CallbackWrapper<C> {
     callback: Arc<Mutex<C>>,
+}
+
+impl<C: CallbacksExt> CallbackWrapper<C> {
+    fn enter_cx(&self, tcx: TyCtxt<'_>) {
+        let mut callback = self.callback.lock().unwrap();
+
+        // This is the first opportunity that we've got a `tcx`.
+        // Register the extension here.
+        let cx = Box::new(callback.ext_cx(tcx));
+
+        // SAFETY: this is a lifetime extension needed to store it into our hashmap.
+        // This can be obtained by `cx` function below, which would give it a lifetime of `'tcx`.
+        //
+        // We use a hook to destroy this before `TyCtxt<'tcx>` is gone in `codegen_crate`. That is
+        // the very last function to execute before `TyCtxt::finish` (assuming that no providers hook into it...)
+        let cx_lifetime_ext: Box<C::ExtCtxt<'static>> = unsafe { std::mem::transmute(cx) };
+        let cx_dyn: Box<dyn Any> = cx_lifetime_ext;
+        // SAFETY: horrible trick to make this actually `Sync`. However this will not actually be used
+        // in another thread unless `TyCtxt` is `Sync` and `DynSync` is indeed `Sync`.
+        let cx_sync: Box<dyn Any + Send + Sync> = unsafe { std::mem::transmute(cx_dyn) };
+        let tcx_addr = *tcx as *const _ as usize;
+        TCX_EXT_MAP.lock().unwrap().insert(tcx_addr, cx_sync);
+    }
 }
 
 impl<C: CallbacksExt> Callbacks for CallbackWrapper<C> {
@@ -69,6 +94,32 @@ impl<C: CallbacksExt> Callbacks for CallbackWrapper<C> {
                 callback: callback_clone,
             })
         }));
+
+        let original = config.override_queries.take();
+        let callback_clone = self.callback.clone();
+        config.override_queries = Some(
+            crate::trampoline!(fn(&Session, &mut Providers) => move |sess, provider| {
+                if let Some(orig) = original {
+                    orig(sess, provider);
+                }
+
+                let resolver_for_lowering_raw_orig = provider.queries.resolver_for_lowering_raw;
+                let callback_clone = callback_clone.clone();
+                provider.queries.resolver_for_lowering_raw = crate::trampoline!(
+                    for<'tcx> fn(TyCtxt<'tcx>, ()) -> (
+                        &'tcx Steal<ResolverAstLowering<'tcx>>,
+                        &'tcx Steal<rustc_ast::Crate>,
+                        &'tcx ResolverGlobalCtxt,
+                    ) => move |tcx, ()| {
+                        (CallbackWrapper {
+                            callback: callback_clone.clone(),
+                        })
+                        .enter_cx(tcx);
+                        resolver_for_lowering_raw_orig(tcx, ())
+                    }
+                );
+            }),
+        );
     }
 
     fn after_crate_root_parsing(
@@ -83,26 +134,7 @@ impl<C: CallbacksExt> Callbacks for CallbackWrapper<C> {
     }
 
     fn after_expansion<'tcx>(&mut self, compiler: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
-        let mut callback = self.callback.lock().unwrap();
-
-        // This is the first opportunity that we've got a `tcx`.
-        // Register the extension here.
-        let cx = Box::new(callback.ext_cx(tcx));
-
-        // SAFETY: this is a lifetime extension needed to store it into our hashmap.
-        // This can be obtained by `cx` function below, which would give it a lifetime of `'tcx`.
-        //
-        // We use a hook to destroy this before `TyCtxt<'tcx>` is gone in `codegen_crate`. That is
-        // the very last function to execute before `TyCtxt::finish` (assuming that no providers hook into it...)
-        let cx_lifetime_ext: Box<C::ExtCtxt<'static>> = unsafe { std::mem::transmute(cx) };
-        let cx_dyn: Box<dyn Any> = cx_lifetime_ext;
-        // SAFETY: horrible trick to make this actually `Sync`. However this will not actually be used
-        // in another thread unless `TyCtxt` is `Sync` and `DynSync` is indeed `Sync`.
-        let cx_sync: Box<dyn Any + Send + Sync> = unsafe { std::mem::transmute(cx_dyn) };
-        let tcx_addr = *tcx as *const _ as usize;
-        TCX_EXT_MAP.lock().unwrap().insert(tcx_addr, cx_sync);
-
-        callback.after_expansion(compiler, tcx)
+        self.callback.lock().unwrap().after_expansion(compiler, tcx)
     }
 
     fn after_analysis<'tcx>(&mut self, compiler: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
