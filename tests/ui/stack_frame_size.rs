@@ -1,3 +1,5 @@
+//@compile-flags: --cfg=CONFIG_FRAME_WARN="2048"
+
 #![deny(klint::stack_frame_too_large)]
 
 #[unsafe(no_mangle)]

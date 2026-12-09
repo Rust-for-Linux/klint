@@ -24,6 +24,7 @@ fn run_ui_tests(bless: bool) {
         bless,
         edition: Some("2024".into()),
         mode: compiletest::common::Mode::Ui,
+        strict_headers: true,
         ..Default::default()
     };
 
@@ -39,7 +40,6 @@ fn run_ui_tests(bless: bool) {
             "-O",
             "-Cdebuginfo=1",
             "-Zthreads=1",
-            "--cfg=CONFIG_FRAME_WARN=\"2048\"",
         ]
         .join(" "),
     );
