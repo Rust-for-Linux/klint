@@ -6,6 +6,7 @@ use rustc_session::EarlyDiagCtxt;
 /// Parsed options.
 pub(crate) struct Options {
     pub stack_frame_size_limit: Option<u64>,
+    pub source_map: bool,
 }
 
 /// Process command line options from `KLINTFLAGS`. Emits messages as appropriate.
@@ -33,9 +34,16 @@ pub(crate) fn parse(early_dcx: &EarlyDiagCtxt) -> Options {
         .unwrap_or_else(|_| {
             early_dcx.early_fatal("`--stack-frame-size-limit` must be an positive integer");
         });
+    let source_map = matches.opt_present("source-map");
     Options {
         stack_frame_size_limit,
+        source_map,
     }
+}
+
+enum OptKind {
+    Opt,
+    Flag,
 }
 
 struct OptGroup {
@@ -43,6 +51,7 @@ struct OptGroup {
     long_name: &'static str,
     desc: &'static str,
     hint: &'static str,
+    kind: OptKind,
 }
 
 impl OptGroup {
@@ -58,6 +67,17 @@ impl OptGroup {
             long_name,
             desc,
             hint,
+            kind: OptKind::Opt,
+        }
+    }
+
+    const fn flag(short_name: &'static str, long_name: &'static str, desc: &'static str) -> Self {
+        Self {
+            short_name,
+            long_name,
+            desc,
+            hint: "",
+            kind: OptKind::Flag,
         }
     }
 
@@ -70,16 +90,22 @@ impl OptGroup {
     }
 
     fn apply(&self, options: &mut getopts::Options) {
-        options.optopt(self.short_name, self.long_name, self.desc, self.hint);
+        match self.kind {
+            OptKind::Opt => options.optopt(self.short_name, self.long_name, self.desc, self.hint),
+            OptKind::Flag => options.optflag(self.short_name, self.long_name, self.desc),
+        };
     }
 }
 
-const KLINT_OPTGROUPS: &[OptGroup] = &[OptGroup::new(
-    "",
-    "stack-frame-size-limit",
-    "Maximum frame size allowed before warning is triggered",
-    "LIMIT",
-)];
+const KLINT_OPTGROUPS: &[OptGroup] = &[
+    OptGroup::new(
+        "",
+        "stack-frame-size-limit",
+        "Maximum frame size allowed before warning is triggered",
+        "LIMIT",
+    ),
+    OptGroup::flag("", "source-map", "Enable source mapping"),
+];
 
 fn handle_options(early_dcx: &EarlyDiagCtxt, args: &[String]) -> Matches {
     let mut options = getopts::Options::new();
