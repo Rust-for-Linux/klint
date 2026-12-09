@@ -337,22 +337,3 @@ pub fn cx<'tcx, C: CallbacksExt>(tcx: TyCtxt<'tcx>) -> &'tcx C::ExtCtxt<'tcx> {
     // SAFETY: we have checked that the type actually matches.
     unsafe { &*(&raw const **cx as *const C::ExtCtxt<'tcx>) }
 }
-
-#[macro_export]
-macro_rules! hook_query {
-    ($provider: expr => |$tcx: ident, $query: ident, $original: ident| $content: block) => {{
-        static ORIGINAL: std::sync::atomic::AtomicPtr<()> =
-            std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
-
-        ORIGINAL.store($provider as *mut (), std::sync::atomic::Ordering::Relaxed);
-        $provider = |$tcx, $query| {
-            let ptr = ORIGINAL.load(Ordering::Relaxed);
-            let $original = unsafe { std::mem::transmute::<*mut (), fn(_, _) -> _>(ptr) };
-            // Insert a type check to ensure that the signature is indeed matching.
-            if false {
-                return $original($tcx, $query);
-            }
-            $content
-        };
-    }};
-}

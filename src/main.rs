@@ -57,12 +57,13 @@ extern crate thiserror;
 rustc_driver::override_c_allocator_in_binary!();
 
 use rustc_driver::Callbacks;
+use rustc_hir::def_id::LocalDefId;
 use rustc_interface::interface::Config;
+use rustc_middle::mir::Body;
 use rustc_middle::ty::TyCtxt;
 use rustc_session::EarlyDiagCtxt;
 use rustc_session::config::DebugInfo;
 use rustc_session::output::{ErrorOutputType, OutputType};
-use std::sync::atomic::Ordering;
 
 use crate::ctxt::AnalysisCtxt;
 
@@ -111,17 +112,20 @@ impl Callbacks for MyCallbacks {
         config.override_queries = Some(|_, provider| {
             // Calling `optimized_mir` will steal the result of query `mir_drops_elaborated_and_const_checked`,
             // so hijack `optimized_mir` to run `analysis_mir` first.
-            hook_query!(provider.queries.optimized_mir => |tcx, local_def_id, original| {
-                let def_id = local_def_id.to_def_id();
-                // Skip `analysis_mir` call if this is a constructor, since it will be delegated back to
-                // `optimized_mir` for building ADT constructor shim.
-                if !tcx.is_constructor(def_id) {
-                    let cx = crate::driver::cx::<MyCallbacks>(tcx);
-                    let _ = cx.analysis_mir(def_id);
-                }
+            let original = provider.queries.optimized_mir;
+            provider.queries.optimized_mir = trampoline!(
+                fn(TyCtxt<'_>, LocalDefId) -> &Body<'_> => move |tcx, local_def_id| {
+                    let def_id = local_def_id.to_def_id();
+                    // Skip `analysis_mir` call if this is a constructor, since it will be delegated back to
+                    // `optimized_mir` for building ADT constructor shim.
+                    if !tcx.is_constructor(def_id) {
+                        let cx = crate::driver::cx::<MyCallbacks>(tcx);
+                        let _ = cx.analysis_mir(def_id);
+                    }
 
-                original(tcx, local_def_id)
-            });
+                    original(tcx, local_def_id)
+                }
+            );
         });
         config.register_lints = Some(Box::new(move |_, lint_store| {
             lint_store.register_lints(&[
