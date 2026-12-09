@@ -85,7 +85,7 @@ impl<T: JoinSemiLattice> JoinSemiLattice for MaybeError<T, Error> {
     }
 }
 
-pub struct AdjustmentComputation<'mir, 'tcx, 'checker> {
+pub(crate) struct AdjustmentComputation<'mir, 'tcx, 'checker> {
     pub checker: &'checker AnalysisCtxt<'tcx>,
     pub body: &'mir Body<'tcx>,
     pub typing_env: TypingEnv<'tcx>,

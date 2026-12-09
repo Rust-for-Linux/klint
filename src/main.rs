@@ -88,7 +88,9 @@ mod symbol;
 mod util;
 mod utils;
 
-struct MyCallbacks;
+struct MyCallbacks {
+    options: Option<options::Options>,
+}
 
 impl Callbacks for MyCallbacks {
     fn config(&mut self, config: &mut Config) {
@@ -177,7 +179,7 @@ impl driver::CallbacksExt for MyCallbacks {
     type ExtCtxt<'tcx> = AnalysisCtxt<'tcx>;
 
     fn ext_cx<'tcx>(&mut self, tcx: TyCtxt<'tcx>) -> Self::ExtCtxt<'tcx> {
-        AnalysisCtxt::new(tcx)
+        AnalysisCtxt::new(tcx, self.options.take().unwrap())
     }
 
     fn after_codegen<'tcx>(&mut self, cx: &'tcx AnalysisCtxt<'tcx>) {
@@ -204,7 +206,11 @@ fn main() {
     rustc_driver::init_logger(&early_dcx, rustc_log::LoggerConfig::from_env("KLINT_LOG"));
     let args: Vec<_> = std::env::args().collect();
 
-    options::parse(&early_dcx);
-
-    driver::run_compiler(&args, MyCallbacks);
+    let options = options::parse(&early_dcx);
+    driver::run_compiler(
+        &args,
+        MyCallbacks {
+            options: Some(options),
+        },
+    );
 }

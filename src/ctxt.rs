@@ -51,8 +51,9 @@ pub(crate) trait PersistentQuery: QueryValueDecodable {
     fn into_crate_and_local<'tcx>(key: Self::Key<'tcx>) -> (CrateNum, Self::LocalKey<'tcx>);
 }
 
-pub struct AnalysisCtxt<'tcx> {
+pub(crate) struct AnalysisCtxt<'tcx> {
     pub tcx: TyCtxt<'tcx>,
+    pub options: crate::options::Options,
     pub local_conn: Lock<Connection>,
     pub sql_conn: RwLock<FxHashMap<CrateNum, Option<Arc<Lock<Connection>>>>>,
 
@@ -273,7 +274,7 @@ impl<'tcx> AnalysisCtxt<'tcx> {
         self.sql_store_with_span::<Q>(key, value, DUMMY_SP);
     }
 
-    pub fn new(tcx: TyCtxt<'tcx>) -> Self {
+    pub fn new(tcx: TyCtxt<'tcx>, options: crate::options::Options) -> Self {
         let conn = if tcx.needs_metadata() {
             let output_filenames = tcx.output_filenames(());
 
@@ -326,6 +327,7 @@ impl<'tcx> AnalysisCtxt<'tcx> {
 
         let ret = Self {
             tcx,
+            options,
             local_conn: Lock::new(conn),
             sql_conn: Default::default(),
             call_stack: Default::default(),
