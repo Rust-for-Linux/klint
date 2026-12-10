@@ -223,7 +223,7 @@ fn load_section<'file, 'data>(
                 } else {
                     0
                 };
-                let value = value.wrapping_add(addend as i64);
+                let value = value.wrapping_add(addend);
                 data_mut[offset as usize..][..8].copy_from_slice(&value.to_le_bytes());
             }
             _ => Err(Error::UnexpectedElf("unknown relocation size"))?,
@@ -471,7 +471,7 @@ impl<'file, 'data> DwarfLoader<'file, 'data> {
         Ok(Some(Location { file, line, column }))
     }
 
-    pub fn inline_info<'tcx>(
+    pub fn inline_info(
         &self,
         section_index: SectionIndex,
         offset: u64,
@@ -574,7 +574,7 @@ impl<'file, 'data> DwarfLoader<'file, 'data> {
         Ok(path)
     }
 
-    pub fn locate<'tcx>(
+    pub fn locate(
         &self,
         section_index: SectionIndex,
         offset: u64,

@@ -124,10 +124,9 @@ impl<'tcx> AnalysisCtxt<'tcx> {
             "cannot infer preemption count adjustment at this point",
         );
 
-        let mut count = 0;
-        for mut prev_block in body.basic_blocks.predecessors()[first_problematic_block]
+        for (count, mut prev_block) in body.basic_blocks.predecessors()[first_problematic_block]
             .iter()
-            .copied()
+            .copied().enumerate()
         {
             results.seek_to_block_end(prev_block);
             let mut end_adjustment = results.get().unwrap();
@@ -198,7 +197,6 @@ impl<'tcx> AnalysisCtxt<'tcx> {
                 1 => msg = format!("while {}", msg),
                 _ => msg = format!("and {}", msg),
             }
-            count += 1;
             diag.span_note(span, msg);
         }
         self.note_use_site_info(diag).emit_err()

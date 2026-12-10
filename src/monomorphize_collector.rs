@@ -3,6 +3,9 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+// Mostly vendored code
+#![allow(clippy::style, clippy::type_complexity)]
+
 // This module is from rustc_monomorphize/collector.rs, modified so that
 // * All uses are collected, including those that should not be codegen-ed locally.
 // * `Spanned<MonoItem>` is returned in `AccessMap` instead of just `MonoItem`.

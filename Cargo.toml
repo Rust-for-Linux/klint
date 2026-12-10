@@ -40,3 +40,18 @@ compiletest_rs = { git = "https://github.com/Manishearth/compiletest-rs", rev = 
 
 [profile.release]
 debug = true
+
+[lints.clippy]
+# Depend on parallel compiler options
+arc_with_non_send_sync = "allow"
+
+# Style preferences
+collapsible_if = "allow"
+derivable_impls = "allow"
+let_and_return = "allow"
+needless_lifetimes = "allow"
+needless_return = "allow"
+single_match = "allow"
+unneeded_struct_pattern = "allow"
+useless_format = "allow"
+while_let_loop = "allow"
