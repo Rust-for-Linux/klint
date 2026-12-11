@@ -109,7 +109,7 @@ pub fn recover_fn_call_span<'tcx>(
                     ty::EarlyBinder::bind(tcx, callee_ty),
                 );
 
-                let ty::FnDef(def_id, args) = *callee_ty.kind() else {
+                let ty::FnDef(def_id, args) = callee_ty.kind() else {
                     continue;
                 };
 

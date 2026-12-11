@@ -46,7 +46,7 @@ fn remap_mir_for_const_eval_select<'tcx>(
                 unwind,
                 fn_span,
                 ..
-            } if let ty::FnDef(def_id, _) = *const_.ty().kind()
+            } if let ty::FnDef(def_id, _) = const_.ty().kind()
                 && tcx.is_rustc_intrinsic(def_id, sym::const_eval_select) =>
             {
                 let Ok([tupled_args, called_in_const, called_at_rt]) = take_array(args) else {
@@ -145,7 +145,7 @@ pub fn build_drop_shim<'tcx>(
 ) -> Body<'tcx> {
     // TODO: Replicate coroutine handling in rustc_mir_transform/shim.rs
     if let ty::Coroutine(gen_def_id, args) = ty.kind() {
-        let body = cx.analysis_mir(*gen_def_id).coroutine_drop().unwrap();
+        let body = cx.analysis_mir(gen_def_id).coroutine_drop().unwrap();
         let body = EarlyBinder::bind(cx.tcx, body.clone()).instantiate(cx.tcx, args);
         return body.skip_norm_wip();
     }

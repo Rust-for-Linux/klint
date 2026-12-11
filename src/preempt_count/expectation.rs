@@ -37,7 +37,7 @@ impl<'tcx> AnalysisCtxt<'tcx> {
                     typing_env,
                     ty::EarlyBinder::bind(self.tcx, callee_ty),
                 );
-                if let ty::FnDef(def_id, args) = *callee_ty.kind() {
+                if let ty::FnDef(def_id, args) = callee_ty.kind() {
                     if let Some(v) = self.preemption_count_annotation(def_id).expectation {
                         // Fast path, no need to resolve the instance.
                         // This also avoids `TooGeneric` when def_id is an trait method.
@@ -138,7 +138,7 @@ impl<'tcx> AnalysisCtxt<'tcx> {
                         typing_env,
                         ty::EarlyBinder::bind(self.tcx, callee_ty),
                     );
-                    if let ty::FnDef(def_id, args) = *callee_ty.kind() {
+                    if let ty::FnDef(def_id, args) = callee_ty.kind() {
                         if let Some(v) = self.preemption_count_annotation(def_id).expectation {
                             // NOTE: for trait methods, the check above only checks for annotation
                             // on trait method, but not on impl. After resolution below, we need to
@@ -428,18 +428,18 @@ impl<'tcx> AnalysisCtxt<'tcx> {
             }
 
             ty::Array(elem_ty, size) => {
-                let param_and_elem_ty = typing_env.as_query_input(*elem_ty);
+                let param_and_elem_ty = typing_env.as_query_input(elem_ty);
                 let elem_exp = self.drop_expectation(param_and_elem_ty)?;
                 if !elem_exp.contains_range(expected) {
                     return self
-                        .report_drop_expectation_error(typing_env, *elem_ty, expected, span, diag);
+                        .report_drop_expectation_error(typing_env, elem_ty, expected, span, diag);
                 }
 
                 let elem_adj = self.drop_adjustment(param_and_elem_ty)?;
                 let infcx = self.tcx.infer_ctxt().build(TypingMode::Codegen);
                 let size = rustc_trait_selection::traits::evaluate_const(
                     &infcx,
-                    *size,
+                    size,
                     typing_env.param_env,
                 )
                 .try_to_target_usize(self.tcx)
@@ -452,7 +452,7 @@ impl<'tcx> AnalysisCtxt<'tcx> {
                 };
                 return self.report_drop_expectation_error(
                     typing_env,
-                    *elem_ty,
+                    elem_ty,
                     expected + last_adj,
                     span,
                     diag,
@@ -461,7 +461,7 @@ impl<'tcx> AnalysisCtxt<'tcx> {
 
             ty::Slice(elem_ty) => {
                 return self
-                    .report_drop_expectation_error(typing_env, *elem_ty, expected, span, diag);
+                    .report_drop_expectation_error(typing_env, elem_ty, expected, span, diag);
             }
 
             _ => unreachable!(),
@@ -671,8 +671,8 @@ memoize!(
                 let poly_typing_env = TypingEnv::codegen(cx.tcx, def.did());
                 let poly_args = cx
                     .erase_and_anonymize_regions(GenericArgs::identity_for_item(cx.tcx, def.did()));
-                let poly_poly_ty = poly_typing_env
-                    .as_query_input(cx.tcx.mk_ty_from_kind(ty::Adt(*def, poly_args)));
+                let poly_poly_ty =
+                    poly_typing_env.as_query_input(cx.tcx.mk_ty_from_kind(ty::Adt(def, poly_args)));
                 if poly_poly_ty != poly_ty {
                     match cx.drop_expectation(poly_poly_ty) {
                         Err(Error::TooGeneric) => (),
@@ -705,7 +705,7 @@ memoize!(
                 let infcx = cx.tcx.infer_ctxt().build(TypingMode::Codegen);
                 let size = rustc_trait_selection::traits::evaluate_const(
                     &infcx,
-                    *size,
+                    size,
                     typing_env.param_env,
                 )
                 .try_to_target_usize(cx.tcx)
@@ -715,7 +715,7 @@ memoize!(
                 }
 
                 // Special case for no expectation at all. No need to check adjustment here.
-                let param_and_elem_ty = typing_env.as_query_input(*elem_ty);
+                let param_and_elem_ty = typing_env.as_query_input(elem_ty);
                 let elem_exp = cx.drop_expectation(param_and_elem_ty)?;
                 if elem_exp == ExpectationRange::top() {
                     return Ok(ExpectationRange::top());
@@ -756,7 +756,7 @@ memoize!(
             ty::Slice(elem_ty) => {
                 // We can assume adjustment here is 0 otherwise the adjustment calculation
                 // logic would have complained.
-                return cx.drop_expectation(typing_env.as_query_input(*elem_ty));
+                return cx.drop_expectation(typing_env.as_query_input(elem_ty));
             }
 
             _ => return Err(Error::TooGeneric),
@@ -862,8 +862,8 @@ memoize!(
                 let poly_typing_env = TypingEnv::codegen(cx.tcx, def.did());
                 let poly_args = cx
                     .erase_and_anonymize_regions(GenericArgs::identity_for_item(cx.tcx, def.did()));
-                let poly_poly_ty = poly_typing_env
-                    .as_query_input(cx.tcx.mk_ty_from_kind(ty::Adt(*def, poly_args)));
+                let poly_poly_ty =
+                    poly_typing_env.as_query_input(cx.tcx.mk_ty_from_kind(ty::Adt(def, poly_args)));
                 if poly_poly_ty != poly_ty {
                     match cx.drop_expectation_check(poly_poly_ty) {
                         Err(Error::TooGeneric) => (),

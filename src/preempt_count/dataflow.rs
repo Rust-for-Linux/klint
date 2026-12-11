@@ -139,7 +139,7 @@ impl<'tcx> Analysis<'tcx> for AdjustmentComputation<'_, 'tcx, '_> {
                     self.typing_env,
                     ty::EarlyBinder::bind(self.checker.tcx, callee_ty),
                 );
-                if let ty::FnDef(def_id, args) = *callee_ty.kind() {
+                if let ty::FnDef(def_id, args) = callee_ty.kind() {
                     if let Some(v) = self.checker.preemption_count_annotation(def_id).adjustment {
                         // Fast path, no need to resolve the instance.
                         // This also avoids `TooGeneric` when def_id is an trait method.

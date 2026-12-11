@@ -338,8 +338,8 @@ memoize!(
                 let poly_typing_env = TypingEnv::codegen(cx.tcx, def.did());
                 let poly_args = cx
                     .erase_and_anonymize_regions(GenericArgs::identity_for_item(cx.tcx, def.did()));
-                let poly_poly_ty = poly_typing_env
-                    .as_query_input(cx.tcx.mk_ty_from_kind(ty::Adt(*def, poly_args)));
+                let poly_poly_ty =
+                    poly_typing_env.as_query_input(cx.tcx.mk_ty_from_kind(ty::Adt(def, poly_args)));
                 if poly_poly_ty != poly_ty {
                     match cx.drop_adjustment(poly_poly_ty) {
                         Err(Error::TooGeneric) => (),
@@ -372,7 +372,7 @@ memoize!(
                 let infcx = cx.tcx.infer_ctxt().build(TypingMode::Codegen);
                 let size = rustc_trait_selection::traits::evaluate_const(
                     &infcx,
-                    *size,
+                    size,
                     typing_env.param_env,
                 )
                 .try_to_target_usize(cx.tcx)
@@ -380,7 +380,7 @@ memoize!(
                 if size == Ok(0) {
                     return Ok(0);
                 }
-                let elem_adj = cx.drop_adjustment(typing_env.as_query_input(*elem_ty))?;
+                let elem_adj = cx.drop_adjustment(typing_env.as_query_input(elem_ty))?;
                 if elem_adj == 0 {
                     return Ok(0);
                 }
@@ -394,7 +394,7 @@ memoize!(
             }
 
             ty::Slice(elem_ty) => {
-                let elem_adj = cx.drop_adjustment(typing_env.as_query_input(*elem_ty))?;
+                let elem_adj = cx.drop_adjustment(typing_env.as_query_input(elem_ty))?;
                 if elem_adj != 0 {
                     let mut diag = cx.dcx().struct_err(
                         "dropping element of slice causes non-zero preemption count adjustment",
@@ -510,8 +510,8 @@ memoize!(
                 let poly_typing_env = TypingEnv::codegen(cx.tcx, def.did());
                 let poly_args = cx
                     .erase_and_anonymize_regions(GenericArgs::identity_for_item(cx.tcx, def.did()));
-                let poly_poly_ty = poly_typing_env
-                    .as_query_input(cx.tcx.mk_ty_from_kind(ty::Adt(*def, poly_args)));
+                let poly_poly_ty =
+                    poly_typing_env.as_query_input(cx.tcx.mk_ty_from_kind(ty::Adt(def, poly_args)));
                 if poly_poly_ty != poly_ty {
                     match cx.drop_adjustment_check(poly_poly_ty) {
                         Err(Error::TooGeneric) => (),

@@ -161,7 +161,7 @@ impl<'mir, 'tcx, 'cx> MirNeighborVisitor<'mir, 'tcx, 'cx> {
             ) => {
                 let fn_ty = operand.ty(self.body, self.cx.tcx);
                 let fn_ty = self.monomorphize(fn_ty);
-                if let ty::FnDef(def_id, args) = *fn_ty.kind() {
+                if let ty::FnDef(def_id, args) = fn_ty.kind() {
                     let instance = ty::Instance::try_resolve(
                         self.cx.tcx,
                         self.typing_env,
@@ -180,7 +180,7 @@ impl<'mir, 'tcx, 'cx> MirNeighborVisitor<'mir, 'tcx, 'cx> {
             ) => {
                 let source_ty = operand.ty(self.body, self.cx.tcx);
                 let source_ty = self.monomorphize(source_ty);
-                match *source_ty.kind() {
+                match source_ty.kind() {
                     ty::Closure(def_id, args) => {
                         let instance = Instance::resolve_closure(
                             self.cx.tcx,
@@ -252,7 +252,7 @@ impl<'mir, 'tcx, 'cx> MirNeighborVisitor<'mir, 'tcx, 'cx> {
                 let callee_ty = func.ty(self.body, tcx);
                 let callee_ty = self.monomorphize(callee_ty);
 
-                if let ty::FnDef(def_id, args) = *callee_ty.kind() {
+                if let ty::FnDef(def_id, args) = callee_ty.kind() {
                     let instance = ty::Instance::try_resolve(
                         self.cx.tcx,
                         self.typing_env,
@@ -291,7 +291,7 @@ impl<'mir, 'tcx, 'cx> MirNeighborVisitor<'mir, 'tcx, 'cx> {
                     match *op {
                         mir::InlineAsmOperand::SymFn { ref value } => {
                             let fn_ty = self.monomorphize(value.const_.ty());
-                            if let ty::FnDef(def_id, args) = *fn_ty.kind() {
+                            if let ty::FnDef(def_id, args) = fn_ty.kind() {
                                 let instance = ty::Instance::try_resolve(
                                     self.cx.tcx,
                                     self.typing_env,
@@ -707,8 +707,8 @@ memoize!(
                 let poly_typing_env = TypingEnv::codegen(cx.tcx, def.did());
                 let poly_args = cx
                     .erase_and_anonymize_regions(GenericArgs::identity_for_item(cx.tcx, def.did()));
-                let poly_poly_ty = poly_typing_env
-                    .as_query_input(cx.tcx.mk_ty_from_kind(ty::Adt(*def, poly_args)));
+                let poly_poly_ty =
+                    poly_typing_env.as_query_input(cx.tcx.mk_ty_from_kind(ty::Adt(def, poly_args)));
                 if poly_poly_ty != poly_ty {
                     match cx.drop_check(poly_poly_ty) {
                         Err(Error::TooGeneric) => (),
@@ -724,7 +724,7 @@ memoize!(
 
             // Array and slice drops only refer to respective element destructor.
             ty::Array(elem_ty, _) | ty::Slice(elem_ty) => {
-                return cx.drop_check(typing_env.as_query_input(*elem_ty));
+                return cx.drop_check(typing_env.as_query_input(elem_ty));
             }
 
             _ => return Err(Error::TooGeneric),
