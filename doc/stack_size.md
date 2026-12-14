@@ -6,8 +6,7 @@ Checks are performed by diassembling all functions and look for `subq $imm, %rsp
 This check is disabled by default.
 It can be enabled by adding `#![warn(klint::stack_frame_too_large)]` on crate root (or, equivalently, enable the lint with CLI flags).
 
-The stack frame size limit can be configured by `--cfg=CONFIG_FRAME_WARN="<limit>"`.
-If you're building the kernel, this is cfg option is automatically passed by `KBUILD`.
+The stack frame size limit can be configured by put `--stack-frame-size-limit=<limit>` in KLINTFLAGS.
 
 ## Limitations
 

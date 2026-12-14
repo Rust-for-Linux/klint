@@ -4,7 +4,9 @@ use getopts::{self, Matches};
 use rustc_session::EarlyDiagCtxt;
 
 /// Parsed options.
-pub(crate) struct Options {}
+pub(crate) struct Options {
+    pub stack_frame_size_limit: Option<u64>,
+}
 
 /// Process command line options from `KLINTFLAGS`. Emits messages as appropriate.
 pub(crate) fn parse(early_dcx: &EarlyDiagCtxt) -> Options {
@@ -26,7 +28,14 @@ pub(crate) fn parse(early_dcx: &EarlyDiagCtxt) -> Options {
         early_dcx.early_fatal(format!("unexpected klint argument `{arg}`"));
     }
 
-    Options {}
+    let stack_frame_size_limit = matches
+        .opt_get("stack-frame-size-limit")
+        .unwrap_or_else(|_| {
+            early_dcx.early_fatal("`--stack-frame-size-limit` must be an positive integer");
+        });
+    Options {
+        stack_frame_size_limit,
+    }
 }
 
 struct OptGroup {
@@ -65,7 +74,12 @@ impl OptGroup {
     }
 }
 
-const KLINT_OPTGROUPS: &[OptGroup] = &[];
+const KLINT_OPTGROUPS: &[OptGroup] = &[OptGroup::new(
+    "",
+    "stack-frame-size-limit",
+    "Maximum frame size allowed before warning is triggered",
+    "LIMIT",
+)];
 
 fn handle_options(early_dcx: &EarlyDiagCtxt, args: &[String]) -> Matches {
     let mut options = getopts::Options::new();

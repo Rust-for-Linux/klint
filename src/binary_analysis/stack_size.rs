@@ -6,7 +6,7 @@ use rustc_hir::CRATE_HIR_ID;
 use rustc_lint::declare_tool_lint;
 use rustc_middle::mono::MonoItem;
 use rustc_middle::ty::Instance;
-use rustc_span::{Span, Symbol, sym};
+use rustc_span::Span;
 
 use crate::ctxt::AnalysisCtxt;
 
@@ -20,20 +20,11 @@ declare_tool_lint! {
 
 #[derive(Diagnostic)]
 #[diag("stack size limit is not set, default to {$default} bytes")]
-#[help("set stack size limit with `--cfg CONFIG_FRAME_WARN=\"<size-in-bytes>\"`")]
+#[help("set stack size limit with `KLINTFLAGS=--stack-frame-size-limit<size-in-bytes>`")]
 struct StackFrameLimitMissing {
     #[primary_span]
     pub span: Span,
     pub default: u32,
-}
-
-#[derive(Diagnostic)]
-#[diag("stack size limit is set to `{$setting}` bytes, which cannot be parsed as integer")]
-#[help("set stack size limit with `--cfg CONFIG_FRAME_WARN=\"<size-in-bytes>\"`")]
-struct StackFrameLimitInvalid {
-    #[primary_span]
-    pub span: Span,
-    pub setting: Symbol,
 }
 
 #[derive(Diagnostic)]
@@ -69,33 +60,16 @@ pub fn stack_size_check<'tcx, 'obj>(cx: &AnalysisCtxt<'tcx>, file: &File<'obj>) 
         rustc_lint::Level::Deny | rustc_lint::Level::Forbid => Level::Error,
     };
 
-    // Obtain the stack size limit.
+    // Obtain the stack size limit via env options.
     // Ideally we support `#![klint::stack_frame_size_limit = 4096]`, but this is not yet stable
     // (custom_inner_attributes).
-    // Instead, we find via `CONFIG_FRAME_WARN` cfg.
-    let frame_limit_sym = cx
-        .sess
-        .config
-        .iter()
-        .copied()
-        .find(|&(k, v)| k == crate::symbol::CONFIG_FRAME_WARN && v.is_some())
-        .map(|(_, v)| v.unwrap())
-        .unwrap_or(sym::empty);
-    let frame_limit = if frame_limit_sym.is_empty() {
+    let frame_limit = cx.options.stack_frame_size_limit.unwrap_or_else(|| {
         cx.dcx().emit_warn(StackFrameLimitMissing {
             span: lint_cfg.src.span(),
             default: 2048,
         });
         2048
-    } else if let Ok(v) = frame_limit_sym.as_str().parse() {
-        v
-    } else {
-        cx.dcx().emit_err(StackFrameLimitInvalid {
-            span: lint_cfg.src.span(),
-            setting: frame_limit_sym,
-        });
-        return;
-    };
+    });
 
     // Currently only x64 is supported for this lint.
     if file.architecture() != Architecture::X86_64 {

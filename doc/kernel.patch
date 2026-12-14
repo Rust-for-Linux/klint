@@ -1,40 +1,98 @@
 diff --git a/rust/Makefile b/rust/Makefile
+index 940b7c5309c6..098199b76338 100644
 --- a/rust/Makefile
 +++ b/rust/Makefile
-@@ -434,6 +434,7 @@ quiet_cmd_rustc_library = $(if $(skip_clippy),RUSTC,$(RUSTC_OR_CLIPPY_QUIET)) L
+@@ -394,7 +394,8 @@ quiet_cmd_rustdoc_test_kernel = RUSTDOC TK $<
+ 	$(rustc_target_envs) \
+ 	OBJTREE=$(abspath $(objtree)) \
+ 	$(RUSTDOC) --test $(filter-out --remap-path-scope=%,$(rust_flags)) \
+-		-L$(objtree)/$(obj) --extern ffi --extern pin_init \
++		-L$(objtree)/$(obj) --cfg=rustdoc_test \
++		--extern ffi --extern pin_init \
+ 		--extern kernel --extern const_eval_select --extern macros \
+ 		--extern bindings --extern uapi \
+ 		--extern zerocopy --extern zerocopy_derive \
+@@ -650,9 +651,11 @@ $(obj)/$(libpin_init_internal_name): $(src)/pin-init/internal/src/lib.rs \
+ # since Rust 1.95.0 (https://github.com/rust-lang/rust/pull/151534).
+ rustc_library_common = \
+ 	$(rustc_target_envs) \
++	$(rust_klint_env) \
+ 	OBJTREE=$(abspath $(objtree)) \
  	$(if $(skip_clippy),$(RUSTC),$(RUSTC_OR_CLIPPY)) \
  		$(filter-out $(skip_flags),$(rust_flags)) $(rustc_target_flags) \
- 		--emit=dep-info=$(depfile) --emit=obj=$@ \
 +		-Zcrate-attr='feature(register_tool)' -Zcrate-attr='register_tool(klint)' \
- 		--emit=metadata=$(dir $@)$(patsubst %.o,lib%.rmeta,$(notdir $@)) \
+ 		--emit=dep-info=$(depfile) \
  		--crate-type rlib -L$(objtree)/$(obj) \
- 		--crate-name $(patsubst %.o,%,$(notdir $@)) $< \
+ 		--sysroot=/dev/null \
+diff --git a/rust/kernel/lib.rs b/rust/kernel/lib.rs
+index 608e6d21990b..8fe49ba770dd 100644
+--- a/rust/kernel/lib.rs
++++ b/rust/kernel/lib.rs
+@@ -32,6 +32,10 @@
+ // `feature(file_with_nul)` is stable since Rust 1.92.0. Before Rust 1.89.0, it did not exist, so
+ // enable it conditionally.
+ #![cfg_attr(CONFIG_RUSTC_HAS_FILE_WITH_NUL, feature(file_with_nul))]
++// This cannot yet be specified via Makefile, as "rustdoc --test" before 1.92.0 ignores unstable
++// options.
++#![cfg_attr(rustdoc_test, feature(register_tool))]
++#![cfg_attr(rustdoc_test, register_tool(klint))]
+ 
+ // Ensure conditional compilation based on the kernel configuration works;
+ // otherwise we may silently break things like initcall handling.
 diff --git a/scripts/Makefile.build b/scripts/Makefile.build
-index d0ee33a487be9..17f8369198873 100644
+index 2e03e960387f..d554800fa502 100644
 --- a/scripts/Makefile.build
 +++ b/scripts/Makefile.build
-@@ -325,9 +325,11 @@ rust_allowed_features := asm_const,asm_goto,arbitrary_self_types,lint_reasons,of
+@@ -334,22 +334,25 @@ $(obj)/%.header-check: $(obj)/%.h FORCE
+ #
+ #   - Stable since Rust 1.87.0: `feature(asm_goto)`.
+ #   - Stable since Rust 1.89.0: `feature(generic_arg_infer)`.
+-#   - Expected to become stable: `feature(arbitrary_self_types)`.
++#   - Expected to become stable: `feature(arbitrary_self_types)`,
++#     `feature(register_tool)`.
+ #   - To be determined: `feature(used_with_arg)`.
+ #
+ # Please see https://github.com/Rust-for-Linux/linux/issues/2 for details on
+ # the unstable features in use.
+-rust_allowed_features := arbitrary_self_types,asm_goto,generic_arg_infer,used_with_arg
++rust_allowed_features := arbitrary_self_types,asm_goto,generic_arg_infer,register_tool,used_with_arg
+ 
+ # `--out-dir` is required to avoid temporaries being created by `rustc` in the
+ # current working directory, which may be not accessible in the out-of-tree
+ # modules case.
  rust_common_cmd = \
++	$(rust_klint_env) \
  	OBJTREE=$(abspath $(objtree)) \
  	RUST_MODFILE=$(modfile) $(RUSTC_OR_CLIPPY) $(rust_flags) \
--	-Zallow-features=$(rust_allowed_features) \
-+	-Zallow-features=$(rust_allowed_features),register_tool \
+ 	-Zallow-features=$(rust_allowed_features) \
  	-Zcrate-attr=no_std \
  	-Zcrate-attr='feature($(rust_allowed_features))' \
-+	-Zcrate-attr='feature(register_tool)' \
 +	-Zcrate-attr='register_tool(klint)' \
  	-Zunstable-options --extern pin_init --extern kernel \
+ 	--extern zerocopy --extern zerocopy_derive \
  	--crate-type rlib -L $(objtree)/rust/ \
- 	--crate-name $(basename $(notdir $@)) \
+diff --git a/scripts/Makefile.lib b/scripts/Makefile.lib
+index 19e96b30a122..0a9deac14d25 100644
+--- a/scripts/Makefile.lib
++++ b/scripts/Makefile.lib
+@@ -173,6 +173,7 @@ c_flags        = -Wp,-MMD,$(depfile) $(NOSTDINC_FLAGS) $(LINUXINCLUDE)     \
+ 		 $(basename_flags) $(modname_flags)
+ 
+ rust_flags     = $(_rust_flags) $(modkern_rustflags) @$(objtree)/include/generated/rustc_cfg
++rust_klint_env = $(if $(KBUILD_KLINTFLAGS),KLINTFLAGS='$(call escsq,$(KBUILD_KLINTFLAGS))')
+ 
+ a_flags        = -Wp,-MMD,$(depfile) $(NOSTDINC_FLAGS) $(LINUXINCLUDE)     \
+ 		 $(_a_flags) $(modkern_aflags) $(modname_flags)
 diff --git a/scripts/Makefile.warn b/scripts/Makefile.warn
-index dca175fffcabe..7b359603c1bd7 100644
+index 03b677bdbb0a..7621def29cc2 100644
 --- a/scripts/Makefile.warn
 +++ b/scripts/Makefile.warn
-@@ -23,6 +23,7 @@ KBUILD_CFLAGS += -Wmissing-prototypes
+@@ -23,6 +23,8 @@ KBUILD_CFLAGS += -Wmissing-prototypes
  
  ifneq ($(CONFIG_FRAME_WARN),0)
  KBUILD_CFLAGS += -Wframe-larger-than=$(CONFIG_FRAME_WARN)
 +KBUILD_RUSTFLAGS += -Wklint::stack-frame-too-large
++export KBUILD_KLINTFLAGS := --stack-frame-size-limit=$(CONFIG_FRAME_WARN)
  endif
  
  KBUILD_CFLAGS-$(CONFIG_CC_NO_ARRAY_BOUNDS) += -Wno-array-bounds
