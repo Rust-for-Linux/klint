@@ -6,9 +6,9 @@ use rustc_session::EarlyDiagCtxt;
 /// Parsed options.
 pub(crate) struct Options {}
 
-/// Process command line options from `KLINT_ARGS`. Emits messages as appropriate.
+/// Process command line options from `KLINTFLAGS`. Emits messages as appropriate.
 pub(crate) fn parse(early_dcx: &EarlyDiagCtxt) -> Options {
-    let args = match env::var_os("KLINT_ARGS") {
+    let args = match env::var_os("KLINTFLAGS") {
         Some(args) => {
             let arg = args
                 .to_str()
