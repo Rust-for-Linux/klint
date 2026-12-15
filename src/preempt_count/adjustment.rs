@@ -126,7 +126,8 @@ impl<'tcx> AnalysisCtxt<'tcx> {
 
         for (count, mut prev_block) in body.basic_blocks.predecessors()[first_problematic_block]
             .iter()
-            .copied().enumerate()
+            .copied()
+            .enumerate()
         {
             results.seek_to_block_end(prev_block);
             let mut end_adjustment = results.get().unwrap();
