@@ -1,6 +1,9 @@
 use rustc_data_structures::fx::FxHashSet;
+use rustc_hir::def::{DefKind, Namespace, Res};
 use rustc_hir::def_id::{DefId, LOCAL_CRATE};
-use rustc_hir::{BinOpKind, Expr, ExprKind, HirId, Node, Pat, StmtKind};
+use rustc_hir::{
+    BinOpKind, Expr, ExprKind, HirId, ItemKind, Node, Pat, StmtKind, UseKind, UseTree,
+};
 use rustc_infer::infer::TyCtxtInferExt;
 use rustc_lint::{LateContext, LateLintPass, LintContext, declare_tool_lint, impl_lint_pass};
 use rustc_middle::middle::resolve::ModChild;
@@ -84,15 +87,15 @@ fn is_device_reference(cx: &LateContext<'_>, binding: HirId, device: DefId) -> b
     infcx.predicate_must_hold_modulo_regions(&obligation)
 }
 
-fn add_bindings(pat: &Pat<'_>, bindings: &mut Vec<(HirId, Ident)>) {
+fn add_bindings(pat: &Pat<'_>, bindings: &mut Vec<(Option<HirId>, Ident)>) {
     pat.each_binding(|_, id, _, ident| {
         if !ident.span.from_expansion() {
-            bindings.push((id, ident));
+            bindings.push((Some(id), ident));
         }
     });
 }
 
-fn condition_bindings(expr: &Expr<'_>, bindings: &mut Vec<(HirId, Ident)>) {
+fn condition_bindings(expr: &Expr<'_>, bindings: &mut Vec<(Option<HirId>, Ident)>) {
     match expr.kind {
         ExprKind::Let(let_expr) => add_bindings(let_expr.pat, bindings),
         ExprKind::Binary(op, left, right) if op.node == BinOpKind::And => {
@@ -100,6 +103,44 @@ fn condition_bindings(expr: &Expr<'_>, bindings: &mut Vec<(HirId, Ident)>) {
             condition_bindings(left, bindings);
         }
         _ => (),
+    }
+}
+
+fn import_names(
+    cx: &LateContext<'_>,
+    tree: &UseTree<'_>,
+    scope: DefId,
+    bindings: &mut Vec<(Option<HirId>, Ident)>,
+) {
+    match tree.kind {
+        UseKind::Single(ident) => {
+            if tree.prefix.res.value_ns.is_some() {
+                bindings.push((None, ident));
+            }
+        }
+        UseKind::Glob => {
+            // Enum globs are stored in the value namespace, module globs in the type namespace.
+            if let Some(Res::Def(DefKind::Enum, enum_id)) = tree.prefix.res.value_ns {
+                for variant in cx.tcx.adt_def(enum_id).variants() {
+                    if variant.ctor.is_some() {
+                        bindings.push((None, variant.ident(cx.tcx)));
+                    }
+                }
+            } else if let Some(Res::Def(DefKind::Mod, module)) = tree.prefix.res.type_ns {
+                for child in module_children(cx, module) {
+                    if child.res.ns() == Some(Namespace::ValueNS)
+                        && child.vis.is_accessible_from(scope, cx.tcx)
+                    {
+                        bindings.push((None, child.ident));
+                    }
+                }
+            }
+        }
+        UseKind::Nested { items } => {
+            for (tree, _, _) in items {
+                import_names(cx, tree, scope, bindings);
+            }
+        }
     }
 }
 
@@ -126,9 +167,37 @@ fn device_in_scope(cx: &LateContext<'_>, expr: &Expr<'_>, device: DefId) -> Opti
                         }
                     }
                 }
+                // Items and imports are visible throughout the block, even before their
+                // declaration. Preceding local bindings take precedence over these names.
+                for stmt in block.stmts {
+                    let StmtKind::Item(item) = stmt.kind else {
+                        continue;
+                    };
+                    match cx.tcx.hir_item(item).kind {
+                        ItemKind::Fn { ident, .. }
+                        | ItemKind::Const(ident, ..)
+                        | ItemKind::Static(_, ident, ..) => bindings.push((None, ident)),
+                        ItemKind::Struct(ident, _, data) if data.ctor_hir_id().is_some() => {
+                            bindings.push((None, ident));
+                        }
+                        ItemKind::Use(tree) => {
+                            import_names(cx, &tree, expr.hir_id.owner.to_def_id(), &mut bindings)
+                        }
+                        ItemKind::ForeignMod { items, .. } => {
+                            for item in items {
+                                let item = cx.tcx.hir_foreign_item(*item);
+                                if cx.tcx.def_kind(item.owner_id).ns() == Some(Namespace::ValueNS) {
+                                    bindings.push((None, item.ident));
+                                }
+                            }
+                        }
+                        _ => (),
+                    }
+                }
             }
             Node::Arm(arm) => add_bindings(arm.pat, &mut bindings),
             Node::Expr(parent) => match parent.kind {
+                ExprKind::ConstBlock(_) => break,
                 ExprKind::If(cond, then, _) if then.hir_id == child => {
                     condition_bindings(cond, &mut bindings);
                 }
@@ -161,8 +230,9 @@ fn device_in_scope(cx: &LateContext<'_>, expr: &Expr<'_>, device: DefId) -> Opti
     let mut seen = FxHashSet::default();
     bindings.into_iter().find_map(|(id, ident)| {
         (seen.insert(ident.name)
-            && !uninitialized.contains(&id)
-            && is_device_reference(cx, id, device))
+            && id.is_some_and(|id| {
+                !uninitialized.contains(&id) && is_device_reference(cx, id, device)
+            }))
         .then_some(ident.name)
     })
 }
