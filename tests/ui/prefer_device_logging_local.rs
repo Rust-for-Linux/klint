@@ -1,4 +1,4 @@
-// compile-flags: --crate-name kernel
+//@compile-flags: --crate-name kernel
 #![deny(klint::prefer_device_logging)]
 #![allow(unused_variables)]
 

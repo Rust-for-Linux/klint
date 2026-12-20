@@ -1,5 +1,5 @@
-// aux-build: kernel.rs
-// compile-flags: --extern kernel
+//@aux-build: kernel.rs
+//@compile-flags: --extern kernel
 #![deny(klint::prefer_device_logging)]
 #![allow(unused_variables, dead_code)]
 #![deny(unfulfilled_lint_expectations)]

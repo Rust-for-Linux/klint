@@ -54,6 +54,6 @@ fn run_ui_tests(bless: bool) {
 
 #[test]
 fn compile_test() {
-    let bless = env::var("BLESS").map_or(false, |x| !x.trim().is_empty());
+    let bless = env::var("BLESS").is_ok_and(|x| !x.trim().is_empty());
     run_ui_tests(bless);
 }

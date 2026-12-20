@@ -1,5 +1,5 @@
-// no-prefer-dynamic
-// compile-flags: --emit=link
+//@no-prefer-dynamic
+//@compile-flags: --emit=link
 
 pub mod device {
     pub struct Device<C = ()>(pub C);
