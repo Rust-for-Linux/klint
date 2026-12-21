@@ -7,7 +7,6 @@
 #![feature(try_blocks)]
 // Used in monomorphize collector
 #![feature(impl_trait_in_assoc_type)]
-#![feature(once_cell_get_mut)]
 // Used in symbol.rs
 #![feature(macro_metavar_expr)]
 #![feature(unsize)]
@@ -53,6 +52,7 @@ extern crate rustc_structures;
 extern crate rustc_target;
 extern crate rustc_trait_selection;
 extern crate shlex;
+extern crate tempfile;
 extern crate thiserror;
 
 // Override the C allocator in the same way that the `rustc` binary would do.

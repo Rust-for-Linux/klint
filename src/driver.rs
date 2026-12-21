@@ -9,7 +9,6 @@ use rustc_data_structures::flock::LockedDir;
 use rustc_data_structures::fx::FxHashMap;
 use rustc_data_structures::steal::Steal;
 use rustc_data_structures::sync::{DynSend, DynSync};
-use rustc_data_structures::temp_dir::MaybeTempDir;
 use rustc_driver::{Callbacks, Compilation};
 use rustc_fs_util::TempDirBuilder;
 use rustc_hir::def_id::LOCAL_CRATE;
@@ -192,13 +191,10 @@ impl<C: CallbacksExt> CodegenBackend for BackendWrapper<C> {
             // `join_codegen` where `&mut IncrCompSession` is available.
             let mut temp_dir_guard = None;
             let mut temp_incr_session = tcx.incr_comp_session.map(|incr_comp_session| {
-                let tmp_dir = MaybeTempDir::new(
-                    TempDirBuilder::new()
-                        .prefix(".klint-tmp")
-                        .tempdir_in(&*incr_comp_session.new_session_directory)
-                        .unwrap(),
-                    false,
-                );
+                let tmp_dir = TempDirBuilder::new()
+                    .prefix(".klint-tmp")
+                    .tempdir_in(&*incr_comp_session.new_session_directory)
+                    .unwrap();
                 let tmp_path = tmp_dir.as_ref().to_path_buf();
 
                 let old_dir = incr_comp_session
@@ -288,7 +284,7 @@ impl<C: CallbacksExt> CodegenBackend for BackendWrapper<C> {
         _sess: &Session,
         incr_comp_session: Option<&mut IncrCompSession>,
     ) -> Box<dyn Any> {
-        let (cg, tmp_dir, work_products): (CompiledModules, MaybeTempDir, WorkProductMap) =
+        let (cg, tmp_dir, work_products): (CompiledModules, tempfile::TempDir, WorkProductMap) =
             *ongoing_codegen.downcast().unwrap();
         let incr_comp_session = incr_comp_session.unwrap();
         for entry in std::fs::read_dir(&tmp_dir).unwrap() {
