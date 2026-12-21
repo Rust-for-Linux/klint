@@ -13,6 +13,8 @@
 #![feature(unsize)]
 // Used in `declare_tool_lint!` macro
 #![feature(default_field_values)]
+// Used by source_map.rs
+#![feature(normalize_lexically)]
 #![warn(rustc::internal)]
 
 #[macro_use]
@@ -84,6 +86,7 @@ mod monomorphize_collector;
 mod options;
 mod preempt_count;
 mod serde;
+mod source_map;
 mod symbol;
 mod util;
 mod utils;
@@ -110,6 +113,17 @@ impl Callbacks for MyCallbacks {
         // Allow the code being compiled to be able to detect if klint is used (should be used with
         // caution, as in most cases code should behave the same regardless klint's presence!).
         config.crate_cfg.push("klint".to_owned());
+
+        if self.options.as_ref().unwrap().source_map {
+            // track_state is the earliest hook point after a session is built.
+            let original = config.track_state.take();
+            config.track_state = Some(Box::new(move |sess| {
+                if let Some(original) = original {
+                    original(sess);
+                }
+                source_map::install_emitter(sess);
+            }));
+        }
 
         config.override_queries = Some(|_, provider| {
             // Calling `optimized_mir` will steal the result of query `mir_drops_elaborated_and_const_checked`,

@@ -1,0 +1,9 @@
+{
+  "version": 3,
+  "sources": ["orig_a.rs", "orig_b.rs"],
+  "sourcesContent": [
+    "// header\n/// ```\n    /// let () = 1;\n/// ```\n",
+    "// file b\n///   let _ = \"🦀\"; let () = 1;\n"
+  ],
+  "mappings": ";;IAEQ;;;;;ICDF"
+}

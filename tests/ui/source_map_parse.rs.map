@@ -1,0 +1,8 @@
+{
+  "version": 3,
+  "sources": ["orig_parse.rs"],
+  "sourcesContent": [
+    "// header\n/// let x = ;\n"
+  ],
+  "mappings": ";;IACI"
+}
