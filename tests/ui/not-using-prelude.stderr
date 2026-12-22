@@ -1,11 +1,19 @@
 warning: this item is available via prelude
- --> $DIR/not-using-prelude.rs:6:18
+ --> $DIR/not-using-prelude.rs:5:20
   |
-6 | use not_prelude::v1;
-  |                  ^^
+5 | use kernel::error::Error;
+  |                    ^^^^^
   |
-  = help: import with `core::prelude::*` instead
+  = help: import with `kernel::prelude::*` instead
   = note: `#[warn(klint::not_using_prelude)]` on by default
 
-warning: 1 warning emitted
+warning: this item is available via prelude
+ --> $DIR/not-using-prelude.rs:6:25
+  |
+6 | use kernel::std_vendor::likely;
+  |                         ^^^^^^
+  |
+  = help: import with `kernel::prelude::*` instead
+
+warning: 2 warnings emitted
 

@@ -1,14 +1,15 @@
-mod not_prelude {
-    // This is not really prelude, but it saves us from adding an auxiliary crate!
-    pub use core::prelude::v1;
-}
+//@ aux-build:kernel.rs
 
-use not_prelude::v1;
+extern crate kernel;
+
+use kernel::error::Error;
+use kernel::std_vendor::likely;
 
 // Rename is okay.
-use not_prelude::v1 as v2;
+use kernel::std_vendor::likely as unlikely;
 
 fn main() {
-    v1::assert!(true);
-    v2::assert!(true);
+    let _ = Error;
+    likely(true);
+    unlikely(true);
 }
