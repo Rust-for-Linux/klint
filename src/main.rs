@@ -150,6 +150,7 @@ impl Callbacks for MyCallbacks {
                 binary_analysis::stack_size::STACK_FRAME_TOO_LARGE,
                 hir_lints::c_str_literal::C_STR_LITERAL,
                 hir_lints::not_using_prelude::NOT_USING_PRELUDE,
+                hir_lints::not_using_prelude::NOT_USING_PRELUDE_IN_PATH,
             ]);
 
             lint_store.register_late_lint_pass(Box::new(|tcx| {

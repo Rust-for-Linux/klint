@@ -1,0 +1,79 @@
+warning: this item is available via prelude
+  --> $DIR/not-using-prelude-paths.rs:11:15
+   |
+11 | pub fn bad(_: kernel::error::Error) {
+   |               ^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: consider importing `kernel::prelude::*`
+note: the lint level is defined here
+  --> $DIR/not-using-prelude-paths.rs:3:9
+   |
+ 3 | #![warn(klint::not_using_prelude_in_path)]
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: this item is available via prelude
+  --> $DIR/not-using-prelude-paths.rs:12:13
+   |
+12 |     let _ = ::kernel::error::Error;
+   |             ^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: consider importing `kernel::prelude::*`
+
+warning: this item is available via prelude
+  --> $DIR/not-using-prelude-paths.rs:13:5
+   |
+13 |     std_vendor::likely(true);
+   |     ^^^^^^^^^^^^^^^^^^
+   |
+   = help: consider importing `kernel::prelude::*`
+
+warning: this item is available via prelude
+  --> $DIR/not-using-prelude-paths.rs:37:16
+   |
+37 |         let _: error::Error = MyError;
+   |                ^^^^^^^^^^^^
+   |
+   = help: consider importing `kernel::prelude::*`
+
+warning: this item is available via prelude
+  --> $DIR/not-using-prelude-paths.rs:42:16
+   |
+42 |         let _: error::Error = MyError;
+   |                ^^^^^^^^^^^^
+   |
+   = help: consider importing `kernel::prelude::*`
+
+warning: this item is available via prelude
+  --> $DIR/not-using-prelude-paths.rs:48:16
+   |
+48 |         let _: error::Error = MyError;
+   |                ^^^^^^^^^^^^
+   |
+   = help: consider importing `kernel::prelude::*`
+
+warning: this item is available via prelude
+  --> $DIR/not-using-prelude-paths.rs:60:5
+   |
+60 |     std_vendor::likely(true);
+   |     ^^^^^^^^^^^^^^^^^^
+   |
+   = help: consider importing `kernel::prelude::*`
+
+warning: this item is available via prelude
+  --> $DIR/not-using-prelude-paths.rs:69:9
+   |
+69 |         kernel::std_vendor::likely(true);
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: consider importing `kernel::prelude::*`
+
+warning: this item is available via prelude
+  --> $DIR/not-using-prelude-paths.rs:75:20
+   |
+75 |     let _: Error = kernel::error::Error;
+   |                    ^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: consider importing `kernel::prelude::*`
+
+warning: 9 warnings emitted
+
